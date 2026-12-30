@@ -65,8 +65,8 @@ export class GameEngine {
     this.audio = new CyberAudioEngine(this.storage.loadAudioSettings());
     this.renderer = new CanvasRenderer(canvas);
     this.score = new ScoreTracker(this.selectedDifficulty, this.highScores[this.selectedDifficulty]);
-    this.waves = new WaveManager(this.wordlist, (text, isPowerUp) =>
-      this.renderer.measureWord(text, isPowerUp),
+    this.waves = new WaveManager(this.wordlist, (text, isPowerUp, meaning) =>
+      this.renderer.measureWord(text, isPowerUp, meaning),
     );
 
     this.boundKeyDown = (e) => this.handleKeyDown(e);

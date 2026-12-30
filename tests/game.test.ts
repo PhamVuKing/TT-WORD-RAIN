@@ -6,7 +6,11 @@ import {
   getComboMultiplier,
   getWaveQuota,
 } from '../src/config/balance';
-import { ALL_DEFAULT_WORDS, DEFAULT_WORD_TIERS } from '../src/config/defaultWords';
+import {
+  ALL_DEFAULT_WORDS,
+  DEFAULT_WORD_MEANINGS,
+  DEFAULT_WORD_TIERS,
+} from '../src/config/defaultWords';
 import { ScoreTracker } from '../src/core/ScoreTracker';
 import { TypingController } from '../src/core/TypingController';
 import { WaveManager } from '../src/core/WaveManager';
@@ -82,6 +86,15 @@ describe('Default Word Bank', () => {
     expect(DEFAULT_WORD_TIERS.long.length).toBeGreaterThan(150);
     expect(DEFAULT_WORD_TIERS.elite.length).toBeGreaterThan(100);
   });
+
+  it('provides a non-empty Vietnamese meaning for 100% of default words (>= 2300 words)', () => {
+    expect(ALL_DEFAULT_WORDS.length).toBeGreaterThanOrEqual(2300);
+    for (const word of ALL_DEFAULT_WORDS) {
+      const meaning = DEFAULT_WORD_MEANINGS[word];
+      expect(typeof meaning, `Missing meaning for "${word}"`).toBe('string');
+      expect(meaning.trim().length, `Empty meaning for "${word}"`).toBeGreaterThan(0);
+    }
+  });
 });
 
 describe('WordlistService & Parser', () => {
@@ -149,6 +162,58 @@ describe('WordlistService & Parser', () => {
       () => 0.9, // >= 0.45 picks default
     );
     expect(customWords).not.toContain(serviceDefault.pickWord('medium', new Map()));
+  });
+
+  it('parses Vietnamese meanings in multiple formats while preserving hyphenated words and plain lists', () => {
+    const raw = [
+      'cyber : không gian mạng',
+      'quantum - lượng tử',
+      'matrix = ma trận',
+      'firewall | tường lửa',
+      'neural\tthần kinh nhân tạo',
+      'protocol (giao thức)',
+      'sci-fi - khoa học viễn tưởng',
+      'cyber-net',
+      'alpha, beta; gamma',
+    ].join('\n');
+
+    const res = parseCustomWordlist(raw);
+    expect(res.words).toEqual([
+      'cyber',
+      'quantum',
+      'matrix',
+      'firewall',
+      'neural',
+      'protocol',
+      'sci-fi',
+      'cyber-net',
+      'alpha',
+      'beta',
+      'gamma',
+    ]);
+    expect(res.meanings).toEqual({
+      cyber: 'không gian mạng',
+      quantum: 'lượng tử',
+      matrix: 'ma trận',
+      firewall: 'tường lửa',
+      neural: 'thần kinh nhân tạo',
+      protocol: 'giao thức',
+      'sci-fi': 'khoa học viễn tưởng',
+    });
+    expect(res.rejectedCount).toBe(0);
+  });
+
+  it('resolves custom meanings with priority over defaults and falls back cleanly', () => {
+    const service = new WordlistService({
+      mode: 'custom_only',
+      rawText: 'acid : axit tùy chỉnh\nneon\nmyword',
+      words: ['acid', 'neon', 'myword'],
+      meanings: { acid: 'axit tùy chỉnh' },
+      updatedAt: 1,
+    });
+    expect(service.getMeaning('acid')).toBe('axit tùy chỉnh');
+    expect(service.getMeaning('NEON')).toBe(DEFAULT_WORD_MEANINGS.neon);
+    expect(service.getMeaning('myword')).toBe('');
   });
 });
 
@@ -311,6 +376,25 @@ describe('WaveManager Power-up & Boss Rules', () => {
     expect(wm.applyBossWordHit().defeated).toBe(false); // 100 left
     expect(wm.applyBossWordHit().defeated).toBe(true); // 0 left -> defeated!
   });
+
+  it('attaches Vietnamese meanings to spawned normal words, power-ups, and Boss words', () => {
+    const ws = new WordlistService({
+      mode: 'custom_only',
+      rawText: 'cyber : không gian mạng',
+      words: ['cyber'],
+      meanings: { cyber: 'không gian mạng' },
+      updatedAt: 1,
+    });
+    const wm = new WaveManager(ws);
+    wm.reset('normal', 1024, 600);
+    wm.update(2.0, 'PLAYING', 1, false, 1);
+    expect(wm.activeWords.length).toBeGreaterThan(0);
+    expect(wm.activeWords[0].meaning).toBe('không gian mạng');
+
+    const bossEvents = wm.update(2.5, 'BOSS_WARNING', 1, false, 1);
+    expect(bossEvents.bossSpawned).toBeDefined();
+    expect(bossEvents.bossSpawned!.wordMeanings!.every((m) => m === 'không gian mạng')).toBe(true);
+  });
 });
 
 describe('StorageService', () => {
@@ -332,18 +416,34 @@ describe('StorageService', () => {
   });
 
   it('persists custom wordlist and resets cleanly', () => {
-    const service = new StorageService(createMemoryStorage());
+    const storage = createMemoryStorage();
+    const service = new StorageService(storage);
     service.saveCustomWordlist({
       mode: 'custom_only',
-      rawText: 'neon cyber',
+      rawText: 'neon : đèn neon\ncyber : mạng ảo',
       words: ['neon', 'cyber'],
+      meanings: { neon: 'đèn neon', cyber: 'mạng ảo' },
       updatedAt: 123,
     });
     expect(service.loadCustomWordlist().words).toEqual(['neon', 'cyber']);
     expect(service.loadCustomWordlist().mode).toBe('custom_only');
+    expect(service.loadCustomWordlist().meanings).toEqual({
+      neon: 'đèn neon',
+      cyber: 'mạng ảo',
+    });
 
     service.resetCustomWordlist();
     expect(service.loadCustomWordlist().words).toEqual([]);
+    expect(service.loadCustomWordlist().meanings).toEqual({});
     expect(service.loadCustomWordlist().mode).toBe('default');
+
+    // Backward-compatibility with legacy saved wordlist missing `meanings`
+    storage.setItem(
+      'tt_word_rain_wordlist_v1',
+      JSON.stringify({ mode: 'mixed', rawText: 'old', words: ['old'], updatedAt: 5 }),
+    );
+    const legacy = service.loadCustomWordlist();
+    expect(legacy.words).toEqual(['old']);
+    expect(legacy.meanings).toEqual({});
   });
 });

@@ -21,6 +21,7 @@ const DEFAULT_WORDLIST_DATA: CustomWordlistData = {
   mode: 'default',
   rawText: '',
   words: [],
+  meanings: {},
   updatedAt: 0,
 };
 
@@ -76,7 +77,7 @@ export class StorageService {
   loadCustomWordlist(): CustomWordlistData {
     const parsed = this.readJson<Partial<CustomWordlistData>>(STORAGE_KEYS.wordlist);
     if (!parsed || typeof parsed !== 'object') {
-      return { ...DEFAULT_WORDLIST_DATA, words: [] };
+      return { ...DEFAULT_WORDLIST_DATA, words: [], meanings: {} };
     }
 
     const mode =
@@ -87,9 +88,21 @@ export class StorageService {
     const words = Array.isArray(parsed.words)
       ? parsed.words.filter((w): w is string => typeof w === 'string' && w.length > 0)
       : [];
+    const meanings: Record<string, string> = {};
+    if (parsed.meanings && typeof parsed.meanings === 'object' && !Array.isArray(parsed.meanings)) {
+      for (const [k, v] of Object.entries(parsed.meanings)) {
+        if (typeof k === 'string' && typeof v === 'string') {
+          const cleanKey = k.trim().toLowerCase();
+          const cleanVal = v.trim();
+          if (cleanKey && cleanVal) {
+            meanings[cleanKey] = cleanVal;
+          }
+        }
+      }
+    }
     const updatedAt = sanitizeNonNegInt(parsed.updatedAt);
 
-    return { mode, rawText, words, updatedAt };
+    return { mode, rawText, words, meanings, updatedAt };
   }
 
   saveCustomWordlist(data: CustomWordlistData): void {
@@ -97,6 +110,7 @@ export class StorageService {
       mode: data.mode,
       rawText: data.rawText,
       words: [...data.words],
+      meanings: data.meanings ? { ...data.meanings } : {},
       updatedAt: data.updatedAt,
     });
   }
@@ -107,7 +121,7 @@ export class StorageService {
     } catch {
       // Ignore storage errors (private mode / quota)
     }
-    return { ...DEFAULT_WORDLIST_DATA, words: [] };
+    return { ...DEFAULT_WORDLIST_DATA, words: [], meanings: {} };
   }
 
   loadAudioSettings(): AudioSettings {

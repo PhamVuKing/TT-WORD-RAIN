@@ -222,15 +222,16 @@
           <button id="btn-close-wordlist" class="icon-btn" type="button" aria-label="Đóng">✕</button>
         </div>
         <p class="modal-subtitle">
-          Dán trực tiếp từ vựng (cách nhau bằng xuống dòng, dấu phẩy hoặc khoảng trắng) hoặc tải lên file <strong>.txt</strong>.
-          Hệ thống tự động lọc ký tự lỗi, loại trùng và ghi nhớ cho những lần mở lại sau.
+          Dán trực tiếp từ vựng hoặc tải lên file <strong>.txt</strong>. Có thể kèm nghĩa tiếng Việt trên từng dòng
+          theo dạng <strong>từ : nghĩa</strong>, <strong>từ - nghĩa</strong>, <strong>từ = nghĩa</strong>, <strong>từ | nghĩa</strong>,
+          <strong>tab</strong> hoặc <strong>từ (nghĩa)</strong>. Hệ thống tự lọc lỗi, loại trùng và ghi nhớ cho lần sau.
         </p>
 
         <label for="wordlist-textarea" class="sr-only">Nhập danh sách từ vựng</label>
         <textarea
           id="wordlist-textarea"
           class="wordlist-textarea"
-          placeholder="Ví dụ:&#10;cyber, neural, quantum, matrix&#10;algorithm protocol firewall&#10;typescript"
+          placeholder="Ví dụ (có hoặc không có nghĩa tiếng Việt):&#10;cyber : không gian mạng&#10;quantum - lượng tử&#10;matrix = ma trận&#10;algorithm, protocol, firewall"
           spellcheck="false"
         ></textarea>
 

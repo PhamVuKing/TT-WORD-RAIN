@@ -37,7 +37,11 @@ export interface WordMeasurement {
   height: number;
 }
 
-export type MeasureWordFn = (text: string, isPowerUp: boolean) => WordMeasurement;
+export type MeasureWordFn = (
+  text: string,
+  isPowerUp: boolean,
+  meaning?: string,
+) => WordMeasurement;
 
 export interface WaveUpdateEvents {
   nextPhase?: ActiveGamePhase;
@@ -50,10 +54,19 @@ export interface WaveUpdateEvents {
   waveClearReason?: 'victory' | 'breach';
 }
 
-const DEFAULT_MEASURE: MeasureWordFn = (text: string, isPowerUp: boolean) => ({
-  width: Math.max(88, text.length * 14 + (isPowerUp ? 42 : 30)),
-  height: isPowerUp ? 50 : 38,
-});
+const DEFAULT_MEASURE: MeasureWordFn = (
+  text: string,
+  isPowerUp: boolean,
+  meaning?: string,
+) => {
+  const hasMeaning = Boolean(meaning && meaning.trim());
+  const wordW = text.length * 14 + (isPowerUp ? 42 : 30);
+  const meaningW = hasMeaning ? Math.min(220, meaning!.trim().length * 7.2) + 28 : 0;
+  return {
+    width: Math.max(88, Math.max(wordW, meaningW)),
+    height: isPowerUp ? (hasMeaning ? 68 : 50) : hasMeaning ? 56 : 38,
+  };
+};
 
 export class WaveManager {
   wave = 1;
@@ -338,7 +351,7 @@ export class WaveManager {
 
   reclampEntities(): void {
     for (const word of this.activeWords) {
-      const m = this.measureWord(word.text, word.kind === 'powerup');
+      const m = this.measureWord(word.text, word.kind === 'powerup', word.meaning);
       word.width = m.width;
       word.height = m.height;
       const minX = ARENA_SIDE_MARGIN_PX + word.width / 2;
@@ -347,7 +360,7 @@ export class WaveManager {
     }
 
     if (this.activeBoss) {
-      const bossWidth = this.computeBossWidth(this.activeBoss.words);
+      const bossWidth = this.computeBossWidth(this.activeBoss.words, this.activeBoss.wordMeanings);
       this.activeBoss.width = bossWidth;
       const minX = ARENA_SIDE_MARGIN_PX + bossWidth / 2;
       const maxX = Math.max(minX, this.arenaWidth - ARENA_SIDE_MARGIN_PX - bossWidth / 2);
@@ -432,8 +445,9 @@ export class WaveManager {
       this.getActiveFirstLetterCounts(),
       this.getActiveTextSet(),
     );
+    const meaning = this.wordlistService.getMeaning(text);
 
-    const measured = this.measureWord(text, isPowerUp);
+    const measured = this.measureWord(text, isPowerUp, meaning);
     const x = this.chooseSafeSpawnX(measured.width, flankingBoss);
     const fallTimeSec = getFallTimeSec(this.difficulty, this.wave);
     const baseSpeedNorm = 1 / fallTimeSec;
@@ -454,6 +468,7 @@ export class WaveManager {
     const entity: WordEntity = {
       id: this.nextEntityId++,
       text,
+      meaning: meaning || undefined,
       typedIndex: 0,
       x,
       y: SPAWN_TOP_Y_PX,
@@ -526,9 +541,12 @@ export class WaveManager {
     return bestX;
   }
 
-  private computeBossWidth(words: readonly string[]): number {
-    const longestLen = words.reduce((acc, w) => Math.max(acc, w.length), 6);
-    const ideal = Math.max(296, longestLen * 18 + 90);
+  private computeBossWidth(words: readonly string[], wordMeanings?: readonly string[]): number {
+    const longestWordLen = words.reduce((acc, w) => Math.max(acc, w.length), 6);
+    const longestMeaningLen = wordMeanings
+      ? wordMeanings.reduce((acc, m) => Math.max(acc, m.length), 0)
+      : 0;
+    const ideal = Math.max(296, longestWordLen * 18 + 90, longestMeaningLen * 7.8 + 84);
     const maxSafe = Math.max(260, this.arenaWidth - ARENA_SIDE_MARGIN_PX * 2 - 20);
     return Math.min(390, Math.min(ideal, maxSafe));
   }
@@ -536,8 +554,9 @@ export class WaveManager {
   private spawnBoss(): BossEntity {
     const wordCount = getBossWordCount(this.difficulty, this.wave);
     const words = this.wordlistService.pickBossWordChain(wordCount, this.difficulty, this.wave);
+    const wordMeanings = words.map((w) => this.wordlistService.getMeaning(w));
     const maxHp = wordCount * 100;
-    const width = this.computeBossWidth(words);
+    const width = this.computeBossWidth(words, wordMeanings);
     const name = BOSS_NAMES[(this.wave - 1) % BOSS_NAMES.length];
     const fallTimeSec = getBossFallTimeSec(this.difficulty, this.wave);
 
@@ -546,6 +565,7 @@ export class WaveManager {
       name,
       wave: this.wave,
       words,
+      wordMeanings,
       currentWordIndex: 0,
       typedIndex: 0,
       maxHp,
@@ -554,7 +574,7 @@ export class WaveManager {
       x: this.arenaWidth / 2,
       y: this.getBossTopMinY() + 18,
       width,
-      height: 112,
+      height: 128,
       baseSpeedNorm: 1 / fallTimeSec,
       stunTimer: 0,
       hitFlashTimer: 0,

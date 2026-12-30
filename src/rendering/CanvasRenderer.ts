@@ -57,8 +57,8 @@ export class CanvasRenderer {
     this.background.resize(safeW, safeH);
   }
 
-  measureWord(text: string, isPowerUp: boolean): { width: number; height: number } {
-    return this.entities.measureWordCapsule(this.ctx, text, isPowerUp);
+  measureWord(text: string, isPowerUp: boolean, meaning?: string): { width: number; height: number } {
+    return this.entities.measureWordCapsule(this.ctx, text, isPowerUp, meaning);
   }
 
   addTrauma(amount: number): void {

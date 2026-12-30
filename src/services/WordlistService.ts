@@ -1,4 +1,8 @@
-import { ALL_DEFAULT_WORDS, DEFAULT_WORD_TIERS } from '../config/defaultWords';
+import {
+  ALL_DEFAULT_WORDS,
+  DEFAULT_WORD_MEANINGS,
+  DEFAULT_WORD_TIERS,
+} from '../config/defaultWords';
 import type {
   CustomWordlistData,
   Difficulty,
@@ -8,51 +12,114 @@ import type {
 
 export interface ParsedWordlistResult {
   words: string[];
+  meanings: Record<string, string>;
   rejectedCount: number;
   duplicateCount: number;
 }
 
 const VALID_WORD_REGEX = /^[a-z0-9](?:[a-z0-9'-]*[a-z0-9])?$/;
 const MAX_WORD_LENGTH = 22;
+const MAX_MEANING_LENGTH = 40;
 const MAX_HISTORY_SIZE = 60;
+
+function normalizeWordToken(token: string): string {
+  return token.replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9]+$/g, '').toLowerCase();
+}
+
+function isValidWord(word: string): boolean {
+  return word.length >= 1 && word.length <= MAX_WORD_LENGTH && VALID_WORD_REGEX.test(word);
+}
+
+function sanitizeMeaning(raw: string): string {
+  const cleaned = raw
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return '';
+  return cleaned.length > MAX_MEANING_LENGTH ? cleaned.slice(0, MAX_MEANING_LENGTH).trim() : cleaned;
+}
 
 export function parseCustomWordlist(rawText: string): ParsedWordlistResult {
   if (!rawText || typeof rawText !== 'string') {
-    return { words: [], rejectedCount: 0, duplicateCount: 0 };
+    return { words: [], meanings: {}, rejectedCount: 0, duplicateCount: 0 };
   }
 
-  const tokens = rawText.split(/[\r\n,;\t\s]+/);
+  const lines = rawText.split(/\r?\n/);
   const seen = new Set<string>();
   const words: string[] = [];
+  const meanings: Record<string, string> = {};
   let rejectedCount = 0;
   let duplicateCount = 0;
 
-  for (const token of tokens) {
-    if (!token) continue;
-    const stripped = token
-      .replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9]+$/g, '')
-      .toLowerCase();
-
-    if (!stripped) {
-      rejectedCount++;
-      continue;
-    }
-
-    if (stripped.length < 1 || stripped.length > MAX_WORD_LENGTH || !VALID_WORD_REGEX.test(stripped)) {
-      rejectedCount++;
-      continue;
-    }
-
-    if (seen.has(stripped)) {
+  const addEntry = (word: string, meaning: string): void => {
+    if (seen.has(word)) {
       duplicateCount++;
-      continue;
+      if (!meanings[word] && meaning) {
+        meanings[word] = meaning;
+      }
+      return;
+    }
+    seen.add(word);
+    words.push(word);
+    if (meaning) {
+      meanings[word] = meaning;
+    }
+  };
+
+  for (const line of lines) {
+    if (!line.trim()) continue;
+
+    // 1. Explicit key-value separator: word : nghĩa | word = nghĩa | word | nghĩa | word - nghĩa
+    const kvMatch = line.match(/^\s*([^\s:=|,;]+)\s*(?:([:=|])|\s+[-–—]\s+)\s*(.+?)\s*$/);
+    if (kvMatch) {
+      const normalized = normalizeWordToken(kvMatch[1]);
+      if (isValidWord(normalized)) {
+        addEntry(normalized, sanitizeMeaning(kvMatch[3]));
+        continue;
+      }
+      if (kvMatch[2]) {
+        rejectedCount++;
+        continue;
+      }
     }
 
-    seen.add(stripped);
-    words.push(stripped);
+    // 2. Tab-separated 2-column line (Excel/Quizlet/Anki export)
+    const tabMatch =
+      !line.includes(',') && !line.includes(';')
+        ? line.match(/^\s*([^\t\s]+)\t+([^\t]+?)\s*$/)
+        : null;
+    if (tabMatch) {
+      const normalized = normalizeWordToken(tabMatch[1]);
+      if (isValidWord(normalized)) {
+        addEntry(normalized, sanitizeMeaning(tabMatch[2]));
+        continue;
+      }
+    }
+
+    // 3. Parenthesized meaning: word (nghĩa tiếng Việt)
+    const parenMatch = line.match(/^\s*([^\s()]+)\s*\(([^()]+)\)\s*$/);
+    if (parenMatch) {
+      const normalized = normalizeWordToken(parenMatch[1]);
+      if (isValidWord(normalized)) {
+        addEntry(normalized, sanitizeMeaning(parenMatch[2]));
+        continue;
+      }
+    }
+
+    // 4. Plain token list separated by commas, semicolons, tabs, or spaces
+    const tokens = line.split(/[,;\t\s]+/);
+    for (const token of tokens) {
+      if (!token) continue;
+      const stripped = normalizeWordToken(token);
+      if (!stripped || !isValidWord(stripped)) {
+        rejectedCount++;
+        continue;
+      }
+      addEntry(stripped, '');
+    }
   }
 
-  return { words, rejectedCount, duplicateCount };
+  return { words, meanings, rejectedCount, duplicateCount };
 }
 
 function getTierForLength(length: number): WordTier {
@@ -80,9 +147,10 @@ export class WordlistService {
           mode: initialData.mode,
           rawText: initialData.rawText,
           words: [...initialData.words],
+          meanings: initialData.meanings ? { ...initialData.meanings } : {},
           updatedAt: initialData.updatedAt,
         }
-      : { mode: 'default', rawText: '', words: [], updatedAt: 0 };
+      : { mode: 'default', rawText: '', words: [], meanings: {}, updatedAt: 0 };
     this.rebuildCustomBuckets();
   }
 
@@ -91,8 +159,15 @@ export class WordlistService {
       mode: this.customData.mode,
       rawText: this.customData.rawText,
       words: [...this.customData.words],
+      meanings: this.customData.meanings ? { ...this.customData.meanings } : {},
       updatedAt: this.customData.updatedAt,
     };
+  }
+
+  getMeaning(word: string): string {
+    const key = word.trim().toLowerCase();
+    if (!key) return '';
+    return this.customData.meanings?.[key] || DEFAULT_WORD_MEANINGS[key] || '';
   }
 
   getMode(): WordlistMode {
@@ -119,6 +194,7 @@ export class WordlistService {
       mode: data.mode,
       rawText: data.rawText,
       words: [...data.words],
+      meanings: data.meanings ? { ...data.meanings } : {},
       updatedAt: data.updatedAt,
     };
     this.rebuildCustomBuckets();

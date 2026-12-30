@@ -4,8 +4,11 @@ import type { BossEntity, PowerUpType, WordEntity } from '../types/game';
 const WORD_FONT = '700 20px "JetBrains Mono", "Cascadia Mono", Consolas, monospace';
 const BOSS_WORD_FONT = '700 23px "JetBrains Mono", "Cascadia Mono", Consolas, monospace';
 const BADGE_FONT = '700 10px "Chakra Petch", "Segoe UI", system-ui, sans-serif';
+const MEANING_FONT = '600 12px "Chakra Petch", "Segoe UI", system-ui, sans-serif';
+const BOSS_MEANING_FONT = '600 13px "Chakra Petch", "Segoe UI", system-ui, sans-serif';
 const WORD_CHAR_TRACKING = 1.6;
 const BOSS_CHAR_TRACKING = 2.0;
+const MAX_WORD_MEANING_WIDTH = 220;
 
 export interface PowerUpStyle {
   accent: string;
@@ -55,18 +58,36 @@ export class EntityRenderer {
     ctx: CanvasRenderingContext2D,
     text: string,
     isPowerUp: boolean,
+    meaning?: string,
   ): { width: number; height: number } {
     ctx.save();
     ctx.font = WORD_FONT;
     const glyphW = Math.max(12, ctx.measureText('M').width);
-    ctx.restore();
     const charStep = glyphW + WORD_CHAR_TRACKING;
     const textWidth = Math.max(1, text.length) * charStep - WORD_CHAR_TRACKING;
+
+    const cleanMeaning = meaning?.trim() ?? '';
+    let meaningW = 0;
+    if (cleanMeaning) {
+      ctx.font = MEANING_FONT;
+      const truncated = this.truncateText(ctx, cleanMeaning, MAX_WORD_MEANING_WIDTH);
+      meaningW = ctx.measureText(truncated).width;
+    }
+    ctx.restore();
+
+    const contentW = Math.max(textWidth, meaningW);
     const padX = isPowerUp ? 22 : 17;
     const minW = isPowerUp ? 112 : 76;
+    const height = isPowerUp
+      ? cleanMeaning
+        ? 68
+        : 50
+      : cleanMeaning
+        ? 56
+        : 38;
     return {
-      width: Math.max(minW, Math.ceil(textWidth + padX * 2)),
-      height: isPowerUp ? 50 : 38,
+      width: Math.max(minW, Math.ceil(contentW + padX * 2)),
+      height,
     };
   }
 
@@ -74,8 +95,16 @@ export class EntityRenderer {
     const step = this.cachedWordCharWidth;
     const totalWidth = Math.max(1, word.text.length) * step - WORD_CHAR_TRACKING;
     const clampedIdx = Math.max(0, Math.min(word.text.length - 1, charIndex));
+    const hasMeaning = Boolean(word.meaning && word.meaning.trim());
     const x = word.x - totalWidth / 2 + clampedIdx * step + step * 0.42;
-    const y = word.kind === 'powerup' ? word.y + 6 : word.y;
+    const y =
+      word.kind === 'powerup'
+        ? hasMeaning
+          ? word.y + 1
+          : word.y + 6
+        : hasMeaning
+          ? word.y - 8
+          : word.y;
     return { x, y };
   }
 
@@ -84,8 +113,10 @@ export class EntityRenderer {
     const step = this.cachedBossCharWidth;
     const totalWidth = Math.max(1, wordText.length) * step - BOSS_CHAR_TRACKING;
     const clampedIdx = Math.max(0, Math.min(Math.max(0, wordText.length - 1), charIndex));
+    const hasMeaning = Boolean(boss.wordMeanings?.[boss.currentWordIndex]?.trim());
+    const plateTop = boss.y - boss.height / 2 + 54;
     const x = boss.x - totalWidth / 2 + clampedIdx * step + step * 0.42;
-    const y = boss.y + 22;
+    const y = plateTop + (hasMeaning ? 21 : 29);
     return { x, y };
   }
 
@@ -187,7 +218,15 @@ export class EntityRenderer {
     }
 
     // Crisp character-by-character text rendering (zero blur!)
-    const textY = isPowerUp ? cy + 8 : cy + 1;
+    const meaningText = word.meaning?.trim() ?? '';
+    const hasMeaning = meaningText.length > 0;
+    const textY = isPowerUp
+      ? hasMeaning
+        ? cy + 1
+        : cy + 8
+      : hasMeaning
+        ? cy - 8
+        : cy + 1;
     this.drawTrackedWordText(
       ctx,
       word.text,
@@ -201,6 +240,34 @@ export class EntityRenderer {
       isPowerUp ? accent : '#39ff14',
       isLocked ? '#f7fbff' : '#dceaff',
     );
+
+    if (hasMeaning) {
+      const meaningY = isPowerUp ? cy + 21 : cy + 14;
+      let meaningColor = '#9ec7eb';
+      if (isPowerUp && word.powerUpType) {
+        meaningColor =
+          word.powerUpType === 'freeze'
+            ? '#b2f5ff'
+            : word.powerUpType === 'emp'
+              ? '#ffe8a3'
+              : '#b8ffdc';
+      } else if (isLocked) {
+        meaningColor = '#a8fff2';
+      } else if (nearDanger) {
+        meaningColor = '#ffd0de';
+      }
+      ctx.font = MEANING_FONT;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = meaningColor;
+      const truncated = this.truncateText(
+        ctx,
+        meaningText,
+        Math.min(MAX_WORD_MEANING_WIDTH, word.width - 16),
+      );
+      ctx.fillText(truncated, cx, meaningY);
+    }
 
     // Animated targeting reticle corners when locked
     if (isLocked) {
@@ -334,7 +401,7 @@ export class EntityRenderer {
     const plateX = left + 18;
     const plateY = top + 54;
     const plateW = w - 36;
-    const plateH = 44;
+    const plateH = 58;
     this.traceChamferRect(ctx, plateX, plateY, plateW, plateH, 8);
     ctx.fillStyle = boss.wordSwitchFlash > 0
       ? 'rgba(0, 245, 212, 0.22)'
@@ -345,13 +412,14 @@ export class EntityRenderer {
     ctx.stroke();
 
     const activeWord = boss.words[boss.currentWordIndex] ?? '';
+    const activeMeaning = boss.wordMeanings?.[boss.currentWordIndex]?.trim() ?? '';
     if (activeWord) {
       this.drawTrackedWordText(
         ctx,
         activeWord,
         boss.typedIndex,
         cx,
-        plateY + plateH / 2 + 1,
+        activeMeaning ? plateY + 21 : plateY + plateH / 2 + 1,
         BOSS_WORD_FONT,
         this.cachedBossCharWidth,
         BOSS_CHAR_TRACKING,
@@ -359,6 +427,15 @@ export class EntityRenderer {
         '#39ff14',
         '#ffffff',
       );
+      if (activeMeaning) {
+        ctx.font = BOSS_MEANING_FONT;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = isLocked ? '#a8fff2' : '#c9e4ff';
+        const truncated = this.truncateText(ctx, activeMeaning, plateW - 22);
+        ctx.fillText(truncated, cx, plateY + 45);
+      }
     }
 
     // White impact flash overlay on hit
@@ -500,6 +577,15 @@ export class EntityRenderer {
     ctx.lineTo(x, y + h - c);
     ctx.lineTo(x, y + c);
     ctx.closePath();
+  }
+
+  private truncateText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+    if (maxWidth <= 20 || ctx.measureText(text).width <= maxWidth) return text;
+    let out = text;
+    while (out.length > 1 && ctx.measureText(`${out}…`).width > maxWidth) {
+      out = out.slice(0, -1).trimEnd();
+    }
+    return `${out}…`;
   }
 
   private withAlpha(hex: string, alpha: number): string {

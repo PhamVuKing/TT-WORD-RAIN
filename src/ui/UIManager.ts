@@ -292,7 +292,9 @@ export class UIManager {
 
   private openWordlistModal(): void {
     const data = this.engine.wordlist.getData();
-    this.wordlistTextarea.value = data.rawText || data.words.join('\n');
+    this.wordlistTextarea.value =
+      data.rawText ||
+      data.words.map((w) => (data.meanings?.[w] ? `${w} : ${data.meanings[w]}` : w)).join('\n');
     const selectedMode: WordlistMode =
       data.mode === 'custom_only' || data.mode === 'mixed' ? data.mode : 'mixed';
     for (const radio of this.modeRadios) {
@@ -313,10 +315,14 @@ export class UIManager {
 
   private refreshWordlistPreview(rawText: string): { validCount: number; rejectedCount: number; duplicateCount: number } {
     const parsed = parseCustomWordlist(rawText);
-    const label =
-      parsed.rejectedCount > 0
-        ? `${parsed.words.length} từ hợp lệ (đã lọc bỏ ${parsed.rejectedCount} mục lỗi)`
-        : `${parsed.words.length} từ hợp lệ`;
+    const meaningCount = Object.keys(parsed.meanings).length;
+    let label = `${parsed.words.length} từ hợp lệ`;
+    if (meaningCount > 0) {
+      label += ` • ${meaningCount} có nghĩa TV`;
+    }
+    if (parsed.rejectedCount > 0) {
+      label += ` (đã lọc bỏ ${parsed.rejectedCount} mục lỗi)`;
+    }
     this.wordlistValidCount.textContent = label;
     this.wordlistValidCount.style.color =
       parsed.words.length > 0 ? 'var(--neon-green)' : 'var(--text-muted)';
@@ -326,7 +332,16 @@ export class UIManager {
     for (const w of sample) {
       const chip = document.createElement('span');
       chip.className = 'preview-chip';
-      chip.textContent = w;
+      const meaning = parsed.meanings[w];
+      if (meaning) {
+        chip.textContent = `${w} `;
+        const meaningSpan = document.createElement('span');
+        meaningSpan.className = 'preview-chip-meaning';
+        meaningSpan.textContent = `— ${meaning}`;
+        chip.appendChild(meaningSpan);
+      } else {
+        chip.textContent = w;
+      }
       this.wordlistPreview.appendChild(chip);
     }
     if (parsed.words.length > 12) {
@@ -392,16 +407,19 @@ export class UIManager {
     const chosenMode: WordlistMode =
       this.modeRadios.find((r) => r.checked)?.value === 'custom_only' ? 'custom_only' : 'mixed';
 
+    const meaningCount = Object.keys(parsed.meanings).length;
     this.engine.saveCustomWordlist({
       mode: chosenMode,
       rawText,
       words: parsed.words,
+      meanings: parsed.meanings,
       updatedAt: Date.now(),
     });
 
     const modeDesc = chosenMode === 'custom_only' ? 'Chỉ từ tự nạp' : 'Trộn chung mặc định';
+    const meaningDesc = meaningCount > 0 ? `, ${meaningCount} từ có nghĩa tiếng Việt` : '';
     this.setFeedback(
-      `Đã lưu ${parsed.words.length} từ hợp lệ (${modeDesc}).`,
+      `Đã lưu ${parsed.words.length} từ hợp lệ (${modeDesc}${meaningDesc}).`,
       'success',
     );
     window.setTimeout(() => {

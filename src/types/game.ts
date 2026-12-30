@@ -22,6 +22,7 @@ export type PauseReason = 'manual' | 'blur';
 export interface WordEntity {
   id: number;
   text: string;
+  meaning?: string;
   typedIndex: number;
   /** Center X in CSS pixels relative to arena canvas width */
   x: number;
@@ -43,6 +44,7 @@ export interface BossEntity {
   name: string;
   wave: number;
   words: string[];
+  wordMeanings?: string[];
   currentWordIndex: number;
   typedIndex: number;
   maxHp: number;
@@ -134,6 +136,7 @@ export interface CustomWordlistData {
   mode: WordlistMode;
   rawText: string;
   words: string[];
+  meanings?: Record<string, string>;
   updatedAt: number;
 }
 
