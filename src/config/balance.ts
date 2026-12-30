@@ -1,6 +1,30 @@
 import type { Difficulty, DifficultyConfig, TierWeights } from '../types/game';
 
 export const DIFFICULTY_CONFIGS: Record<Difficulty, DifficultyConfig> = {
+  beginner: {
+    id: 'beginner',
+    label: 'BEGINNER',
+    subtitle: 'Rơi rất chậm, từ ngắn chủ đạo, máu cao, lý tưởng cho người mới',
+    maxHp: 200,
+    normalDamage: 8,
+    bossDamage: 25,
+    baseFallTimeSec: 18.5,
+    waveSpeedGain: 0.04,
+    minFallTimeSec: 10.0,
+    baseSpawnIntervalSec: 3.1,
+    waveSpawnStepSec: 0.06,
+    minSpawnIntervalSec: 1.75,
+    baseMaxWords: 4,
+    maxWordsCap: 7,
+    scoreMultiplier: 0.7,
+    freezeDurationSec: 7.0,
+    healAmount: 45,
+    bossBaseWords: 2,
+    bossWordStep: 0.5,
+    bossMaxWords: 6,
+    bossBaseFallTimeSec: 32,
+    bossMinFallTimeSec: 22,
+  },
   easy: {
     id: 'easy',
     label: 'EASY',
@@ -139,6 +163,14 @@ export function getBossFallTimeSec(difficulty: Difficulty, wave: number): number
 
 export function getTierWeights(difficulty: Difficulty, wave: number): TierWeights {
   const w = Math.max(0, wave - 1);
+
+  if (difficulty === 'beginner') {
+    const short = Math.max(40, 85 - w * 6);
+    const medium = Math.min(45, 15 + w * 4.5);
+    const long = Math.min(18, w >= 2 ? (w - 1) * 2.5 : 0);
+    const elite = Math.min(5, w >= 5 ? (w - 4) * 1.2 : 0);
+    return normalizeWeights({ short, medium, long, elite });
+  }
 
   if (difficulty === 'easy') {
     const short = Math.max(20, 70 - w * 7);

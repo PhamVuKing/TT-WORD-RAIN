@@ -12,6 +12,7 @@ const STORAGE_KEYS = {
 } as const;
 
 const DEFAULT_HIGH_SCORES: HighScoresMap = {
+  beginner: 0,
   easy: 0,
   normal: 0,
   hard: 0,
@@ -58,6 +59,7 @@ export class StorageService {
   loadHighScores(): HighScoresMap {
     const parsed = this.readJson<Partial<HighScoresMap>>(STORAGE_KEYS.highScores);
     return {
+      beginner: sanitizeNonNegInt(parsed?.beginner),
       easy: sanitizeNonNegInt(parsed?.easy),
       normal: sanitizeNonNegInt(parsed?.normal),
       hard: sanitizeNonNegInt(parsed?.hard),

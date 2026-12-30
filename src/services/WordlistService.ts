@@ -272,6 +272,11 @@ export class WordlistService {
   }
 
   private getBossTierOrder(difficulty: Difficulty, wave: number): WordTier[] {
+    if (difficulty === 'beginner') {
+      return wave <= 2
+        ? ['short', 'short', 'medium', 'medium', 'long']
+        : ['short', 'medium', 'medium', 'long', 'long'];
+    }
     if (difficulty === 'easy' && wave === 1) {
       return ['medium', 'medium', 'long', 'long', 'elite'];
     }

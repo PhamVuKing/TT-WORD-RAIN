@@ -3,7 +3,11 @@ import {
   DIFFICULTY_CONFIGS,
   calcEmpBossDamage,
   calcOverhealBonus,
+  getBossWordCount,
   getComboMultiplier,
+  getFallTimeSec,
+  getSpawnIntervalSec,
+  getTierWeights,
   getWaveQuota,
 } from '../src/config/balance';
 import {
@@ -341,6 +345,25 @@ describe('ScoreTracker & Balance Formulas', () => {
     // Pause passes no time to addActiveTime -> WPM stays 60
     expect(st.getWpm()).toBe(60);
   });
+
+  it('configures beginner difficulty strictly slower and easier than easy', () => {
+    const beginner = DIFFICULTY_CONFIGS.beginner;
+    const easy = DIFFICULTY_CONFIGS.easy;
+    expect(beginner.maxHp).toBeGreaterThan(easy.maxHp);
+    expect(beginner.normalDamage).toBeLessThan(easy.normalDamage);
+    expect(beginner.bossDamage).toBeLessThan(easy.bossDamage);
+    expect(getFallTimeSec('beginner', 1)).toBeGreaterThan(getFallTimeSec('easy', 1));
+    expect(getSpawnIntervalSec('beginner', 1)).toBeGreaterThan(getSpawnIntervalSec('easy', 1));
+    expect(getBossWordCount('beginner', 1)).toBeLessThan(getBossWordCount('easy', 1));
+    expect(getTierWeights('beginner', 1).short).toBeGreaterThan(getTierWeights('easy', 1).short);
+
+    const ws = new WordlistService();
+    const chain = ws.pickBossWordChain(2, 'beginner', 1);
+    expect(chain.length).toBe(2);
+    for (const w of chain) {
+      expect(w.length).toBeLessThanOrEqual(4);
+    }
+  });
 });
 
 describe('WaveManager Power-up & Boss Rules', () => {
@@ -402,6 +425,7 @@ describe('StorageService', () => {
     const storage = createMemoryStorage();
     const service = new StorageService(storage);
 
+    service.saveHighScore('beginner', 800);
     service.saveHighScore('easy', 1200);
     service.saveHighScore('normal', 3400);
     service.saveHighScore('hard', 5600);
@@ -409,9 +433,22 @@ describe('StorageService', () => {
 
     const loaded = service.loadHighScores();
     expect(loaded).toEqual({
+      beginner: 800,
       easy: 1200,
       normal: 3400,
       hard: 5600,
+    });
+
+    // Backward-compatibility with legacy saved high scores missing `beginner`
+    storage.setItem(
+      'tt_word_rain_highscores_v1',
+      JSON.stringify({ easy: 500, normal: 900, hard: 1500 }),
+    );
+    expect(service.loadHighScores()).toEqual({
+      beginner: 0,
+      easy: 500,
+      normal: 900,
+      hard: 1500,
     });
   });
 

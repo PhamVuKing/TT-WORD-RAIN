@@ -1,4 +1,4 @@
-export type Difficulty = 'easy' | 'normal' | 'hard';
+export type Difficulty = 'beginner' | 'easy' | 'normal' | 'hard';
 
 export type GamePhase =
   | 'START'

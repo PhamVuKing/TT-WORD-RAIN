@@ -87,7 +87,7 @@
 /* Difficulty Cards */
 .diff-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 12px;
   margin-bottom: 18px;
 }
@@ -123,6 +123,12 @@
   box-shadow: 0 0 22px rgba(255, 42, 109, 0.24);
 }
 
+.diff-card[data-diff='beginner'].selected {
+  border-color: var(--neon-ice);
+  background: linear-gradient(160deg, rgba(0, 229, 255, 0.15), rgba(10, 22, 46, 0.92));
+  box-shadow: 0 0 22px rgba(0, 229, 255, 0.24);
+}
+
 .diff-card[data-diff='easy'].selected {
   border-color: var(--neon-green);
   background: linear-gradient(160deg, rgba(0, 255, 136, 0.14), rgba(10, 24, 38, 0.92));
@@ -143,6 +149,9 @@
   letter-spacing: 0.06em;
 }
 
+.diff-card[data-diff='beginner'] .diff-name {
+  color: var(--neon-ice);
+}
 .diff-card[data-diff='easy'] .diff-name {
   color: var(--neon-green);
 }

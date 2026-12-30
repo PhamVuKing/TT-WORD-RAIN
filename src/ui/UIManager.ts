@@ -238,7 +238,7 @@ export class UIManager {
   }
 
   updateHighScores(scores: HighScoresMap): void {
-    const diffs: Difficulty[] = ['easy', 'normal', 'hard'];
+    const diffs: Difficulty[] = ['beginner', 'easy', 'normal', 'hard'];
     for (const d of diffs) {
       const el = document.querySelector<HTMLElement>(`[data-hs="${d}"]`);
       if (el) {
