@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TT WORD RAIN — Neon Cyberpunk Typing Game</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@500;700&family=Orbitron:wght@700;900&display=swap"
+      rel="stylesheet"
+    />
+    <script type="module" crossorigin src="./assets/index-CzuvCwAm.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-cx_Tfkh_.css">
+  </head>
+  <body>
+    <div id="app-shell">
+      <!-- TOP HUD (strictly above arena canvas — never overlaps falling words) -->
+      <header id="hud-top" aria-label="Thông số trận đấu">
+        <div class="hud-group">
+          <div class="hud-metric">
+            <span class="hud-label">SCORE</span>
+            <span id="hud-score" class="hud-value hud-value-cyan">0</span>
+          </div>
+          <div class="hud-metric hide-sm">
+            <span class="hud-label">BEST</span>
+            <div class="hud-best-row">
+              <span id="hud-best" class="hud-value hud-value-amber">0</span>
+              <span id="hud-new-best" class="new-best-pill hidden">NEW!</span>
+            </div>
+          </div>
+          <div id="hud-combo-pill" class="combo-pill" title="Chuỗi gõ đúng liên tiếp">
+            <span id="hud-combo" class="combo-count">0</span>
+            <span id="hud-combo-mult" class="combo-mult">×1.0</span>
+          </div>
+        </div>
+
+        <div class="hud-group">
+          <div class="wave-box">
+            <div class="wave-header">
+              <span id="hud-wave" class="wave-title">WAVE 1</span>
+              <span id="hud-wave-phase" class="wave-phase-tag">BOSS APPROACH</span>
+            </div>
+            <div class="progress-track" aria-label="Tiến độ Wave tới Boss">
+              <div id="hud-wave-progress" class="progress-fill"></div>
+            </div>
+          </div>
+
+          <div id="hud-freeze-wrap" class="freeze-bar-wrap hidden" aria-label="Thời gian đóng băng">
+            <div class="freeze-label-row">
+              <span>❄ FREEZE</span>
+              <span id="hud-freeze-time">5.0s</span>
+            </div>
+            <div class="freeze-track">
+              <div id="hud-freeze-fill" class="freeze-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-actions">
+          <button id="btn-hud-mute" class="icon-btn" type="button" title="Tắt/Bật âm thanh (Alt+M)">
+            🔊
+          </button>
+          <button id="btn-hud-bgm" class="icon-btn hide-sm" type="button" title="Bật/Tắt nhạc nền">
+            BGM
+          </button>
+          <button id="btn-hud-sfx" class="icon-btn hide-sm" type="button" title="Bật/Tắt hiệu ứng">
+            SFX
+          </button>
+          <button id="btn-hud-pause" class="icon-btn" type="button" title="Tạm dừng (Esc / Alt+P)">
+            ⏸ PAUSE
+          </button>
+        </div>
+      </header>
+
+      <!-- MAIN PLAYFIELD CANVAS -->
+      <main id="arena-container">
+        <canvas id="game-canvas" aria-label="Vùng chơi TT WORD RAIN"></canvas>
+      </main>
+
+      <!-- BOTTOM HUD (strictly below arena canvas — never overlaps Danger Line) -->
+      <footer id="hud-bottom" aria-label="Máu và tốc độ gõ">
+        <div class="hp-container">
+          <span class="hp-label">HP</span>
+          <div class="hp-track">
+            <div id="hud-hp-fill" class="hp-fill"></div>
+            <span id="hud-hp-text" class="hp-text">100 / 100</span>
+          </div>
+        </div>
+
+        <div class="hud-group">
+          <div class="hud-metric">
+            <span class="hud-label">WPM</span>
+            <span id="hud-wpm" class="hud-value hud-value-cyan">0</span>
+          </div>
+          <div class="hud-metric">
+            <span class="hud-label">ACC</span>
+            <span id="hud-acc" class="hud-value hud-value-green">100%</span>
+          </div>
+        </div>
+
+        <div class="hud-hints">
+          <span class="kbd">Tab</span> / <span class="kbd">Esc</span> Hủy khóa &nbsp;•&nbsp;
+          <span class="kbd">Esc</span> / <span class="kbd">Alt+P</span> Tạm dừng
+        </div>
+      </footer>
+    </div>
+
+    <!-- 1. START SCREEN -->
+    <section id="screen-start" class="overlay-screen" role="dialog" aria-modal="true" aria-label="Màn hình chính">
+      <div class="panel-card">
+        <header class="brand-header">
+          <div class="brand-eyebrow">CYBERNETIC TYPING PROTOCOL</div>
+          <h1 class="brand-title">TT WORD RAIN</h1>
+          <p class="brand-subtitle">
+            Gõ trực tiếp không cần ô nhập — tự động khóa mục tiêu gần đáy nhất, tiêu diệt Power-up và hạ gục Boss!
+          </p>
+        </header>
+
+        <div class="section-label">Chọn mức độ khó</div>
+        <div class="diff-grid" id="difficulty-selector">
+          <button class="diff-card" type="button" data-diff="beginner">
+            <div class="diff-top-row">
+              <span class="diff-name">BEGINNER</span>
+              <span class="diff-mult">×0.7</span>
+            </div>
+            <p class="diff-desc">Rơi rất chậm, chủ yếu từ ngắn, máu cao (200 HP), lý tưởng cho người mới.</p>
+            <div class="diff-meta">
+              <span>200 HP • Freeze 7s</span>
+              <span class="diff-hs" data-hs="beginner">Best: 0</span>
+            </div>
+          </button>
+
+          <button class="diff-card" type="button" data-diff="easy">
+            <div class="diff-top-row">
+              <span class="diff-name">EASY</span>
+              <span class="diff-mult">×1.0</span>
+            </div>
+            <p class="diff-desc">Tốc độ rơi nhẹ nhàng, nhiều máu tối đa (150 HP), phù hợp làm quen.</p>
+            <div class="diff-meta">
+              <span>150 HP • Freeze 6s</span>
+              <span class="diff-hs" data-hs="easy">Best: 0</span>
+            </div>
+          </button>
+
+          <button class="diff-card selected" type="button" data-diff="normal">
+            <div class="diff-top-row">
+              <span class="diff-name">NORMAL</span>
+              <span class="diff-mult">×1.5</span>
+            </div>
+            <p class="diff-desc">Cân bằng giữa tốc độ, lượng máu (100 HP) và nhịp tăng tiến Wave.</p>
+            <div class="diff-meta">
+              <span>100 HP • Freeze 5s</span>
+              <span class="diff-hs" data-hs="normal">Best: 0</span>
+            </div>
+          </button>
+
+          <button class="diff-card" type="button" data-diff="hard">
+            <div class="diff-top-row">
+              <span class="diff-name">HARD</span>
+              <span class="diff-mult">×2.2</span>
+            </div>
+            <p class="diff-desc">Rơi nhanh, mật độ dày, từ dài sớm (75 HP), hệ số điểm cao nhất.</p>
+            <div class="diff-meta">
+              <span>75 HP • Freeze 4.5s</span>
+              <span class="diff-hs" data-hs="hard">Best: 0</span>
+            </div>
+          </button>
+        </div>
+
+        <div class="start-utility-row">
+          <div class="wordlist-status">
+            <span id="start-wordlist-title" class="wordlist-status-title">
+              Bộ từ hiện tại: Mặc định (860+ từ tiếng Anh)
+            </span>
+            <span id="start-wordlist-sub" class="wordlist-status-sub">
+              Phân tầng tự nhiên từ ngắn đến dài theo độ khó &amp; Wave.
+            </span>
+          </div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+            <button id="btn-open-wordlist" class="neon-btn" type="button">
+              📝 Danh sách từ riêng
+            </button>
+            <div class="audio-mini-group">
+              <button id="btn-start-mute" class="icon-btn" type="button" title="Bật/Tắt toàn bộ âm thanh">🔊</button>
+              <button id="btn-start-bgm" class="icon-btn" type="button" title="Bật/Tắt nhạc nền">BGM</button>
+              <button id="btn-start-sfx" class="icon-btn" type="button" title="Bật/Tắt hiệu ứng">SFX</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="legend-grid" aria-label="Chú thích Power-up">
+          <div class="legend-item freeze">
+            <span class="legend-icon">❄</span>
+            <div>
+              <div class="legend-title">FREEZE</div>
+              <div class="legend-desc">Làm chậm 90% tốc độ rơi tạm thời</div>
+            </div>
+          </div>
+          <div class="legend-item emp">
+            <span class="legend-icon">⚡</span>
+            <div>
+              <div class="legend-title">EMP BOMB</div>
+              <div class="legend-desc">Xóa từ thường, gây 25% sát thương Boss</div>
+            </div>
+          </div>
+          <div class="legend-item heal">
+            <span class="legend-icon">✚</span>
+            <div>
+              <div class="legend-title">HEAL</div>
+              <div class="legend-desc">Hồi máu (đầy máu → thưởng điểm dư)</div>
+            </div>
+          </div>
+        </div>
+
+        <p class="controls-bar">
+          Gõ thẳng phím để khóa từ gần đáy nhất &nbsp;•&nbsp; Gõ sai không mất tiến độ &nbsp;•&nbsp;
+          <span class="kbd">Tab</span> / <span class="kbd">Esc</span> hủy khóa &nbsp;•&nbsp;
+          <span class="kbd">Alt+P</span> tạm dừng &nbsp;•&nbsp;
+          <span class="kbd">Enter</span> bắt đầu
+        </p>
+
+        <div class="start-cta-row">
+          <button id="btn-start-game" class="neon-btn neon-btn-primary start-btn-lg" type="button">
+            ▶ BẮT ĐẦU (START GAME)
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. CUSTOM WORDLIST MODAL -->
+    <section id="modal-wordlist" class="overlay-screen overlay-top hidden" role="dialog" aria-modal="true" aria-label="Cấu hình danh sách từ riêng">
+      <div class="panel-card panel-medium">
+        <div class="modal-header">
+          <h2 class="modal-title">📝 Danh sách từ riêng (Custom Wordlist)</h2>
+          <button id="btn-close-wordlist" class="icon-btn" type="button" aria-label="Đóng">✕</button>
+        </div>
+        <p class="modal-subtitle">
+          Dán trực tiếp từ vựng hoặc tải lên file <strong>.txt</strong>. Có thể kèm nghĩa tiếng Việt trên từng dòng
+          theo dạng <strong>từ : nghĩa</strong>, <strong>từ - nghĩa</strong>, <strong>từ = nghĩa</strong>, <strong>từ | nghĩa</strong>,
+          <strong>tab</strong> hoặc <strong>từ (nghĩa)</strong>. Hệ thống tự lọc lỗi, loại trùng và ghi nhớ cho lần sau.
+        </p>
+
+        <label for="wordlist-textarea" class="sr-only">Nhập danh sách từ vựng</label>
+        <textarea
+          id="wordlist-textarea"
+          class="wordlist-textarea"
+          placeholder="Ví dụ (có hoặc không có nghĩa tiếng Việt):&#10;cyber : không gian mạng&#10;quantum - lượng tử&#10;matrix = ma trận&#10;algorithm, protocol, firewall"
+          spellcheck="false"
+        ></textarea>
+
+        <div class="file-row">
+          <label class="file-upload-label" for="wordlist-file-input">
+            📂 Tải lên file .txt
+            <input id="wordlist-file-input" type="file" accept=".txt,text/plain" class="sr-only" />
+          </label>
+          <span id="wordlist-valid-count" class="wordlist-count-badge">0 từ hợp lệ</span>
+        </div>
+
+        <div id="wordlist-preview" class="preview-chips" aria-label="Xem trước một số từ hợp lệ"></div>
+
+        <div class="mode-selector" role="radiogroup" aria-label="Chế độ sử dụng từ vựng">
+          <label class="mode-option">
+            <input type="radio" name="wordlist-mode" value="mixed" />
+            <span>
+              <span class="mode-option-title">Trộn chung với mặc định</span>
+              <span class="mode-option-desc">Kết hợp bộ từ riêng (~45%) và bộ từ mặc định.</span>
+            </span>
+          </label>
+          <label class="mode-option">
+            <input type="radio" name="wordlist-mode" value="custom_only" />
+            <span>
+              <span class="mode-option-title">Chỉ chơi bộ từ tự nạp</span>
+              <span class="mode-option-desc">Toàn bộ từ rơi và Boss chỉ lấy từ danh sách này.</span>
+            </span>
+          </label>
+        </div>
+
+        <div id="wordlist-feedback" class="modal-feedback" role="status" aria-live="polite"></div>
+
+        <div class="modal-actions-row">
+          <button id="btn-reset-wordlist" class="neon-btn neon-btn-danger" type="button">
+            ↺ Khôi phục mặc định
+          </button>
+          <div class="modal-actions-right">
+            <button id="btn-cancel-wordlist" class="neon-btn neon-btn-ghost" type="button">Đóng</button>
+            <button id="btn-save-wordlist" class="neon-btn neon-btn-primary" type="button">
+              💾 Lưu &amp; Áp dụng
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. PAUSE MODAL -->
+    <section id="modal-pause" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-label="Tạm dừng trò chơi">
+      <div class="panel-card panel-narrow">
+        <h2 class="pause-title">PAUSED</h2>
+        <p id="pause-reason-text" class="pause-reason">Trò chơi đã tạm dừng — nhịp rơi và đồng hồ WPM đã đóng băng.</p>
+
+        <div class="pause-buttons">
+          <button id="btn-resume" class="neon-btn neon-btn-primary" type="button">
+            ▶ Tiếp tục chơi
+          </button>
+          <button id="btn-pause-restart" class="neon-btn" type="button">
+            ↻ Chơi lại từ đầu
+          </button>
+          <button id="btn-pause-home" class="neon-btn neon-btn-ghost" type="button">
+            ⌂ Về màn hình chính
+          </button>
+        </div>
+
+        <div class="pause-audio-row">
+          <button id="btn-pause-mute" class="icon-btn" type="button">🔊 Âm thanh</button>
+          <button id="btn-pause-bgm" class="icon-btn" type="button">BGM: BẬT</button>
+          <button id="btn-pause-sfx" class="icon-btn" type="button">SFX: BẬT</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. GAME OVER SCREEN -->
+    <section id="screen-gameover" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-label="Kết thúc trò chơi">
+      <div class="panel-card panel-medium" style="text-align: center;">
+        <h2 class="gameover-title">SYSTEM BREACHED</h2>
+        <div id="gameover-new-record" class="record-badge hidden">
+          🏆 KỶ LỤC MỚI (NEW HIGH SCORE)!
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-tile">
+            <div class="stat-tile-label">Tổng điểm</div>
+            <div id="go-score" class="stat-tile-value hud-value-cyan">0</div>
+          </div>
+          <div class="stat-tile">
+            <div class="stat-tile-label">Wave đạt được</div>
+            <div id="go-wave" class="stat-tile-value">1</div>
+          </div>
+          <div class="stat-tile">
+            <div class="stat-tile-label">WPM trung bình</div>
+            <div id="go-wpm" class="stat-tile-value hud-value-cyan">0</div>
+          </div>
+          <div class="stat-tile">
+            <div class="stat-tile-label">Độ chính xác</div>
+            <div id="go-acc" class="stat-tile-value hud-value-green">100%</div>
+          </div>
+          <div class="stat-tile">
+            <div class="stat-tile-label">Combo cao nhất</div>
+            <div id="go-combo" class="stat-tile-value hud-value-amber">0</div>
+          </div>
+          <div class="stat-tile">
+            <div class="stat-tile-label">Tổng từ tiêu diệt</div>
+            <div id="go-words" class="stat-tile-value">0</div>
+          </div>
+        </div>
+
+        <p id="go-diff-note" class="modal-subtitle" style="margin-bottom: 18px;"></p>
+
+        <div class="gameover-actions">
+          <button id="btn-go-retry" class="neon-btn neon-btn-primary" type="button">
+            ↻ Chơi lại ngay
+          </button>
+          <button id="btn-go-home" class="neon-btn neon-btn-ghost" type="button">
+            ⌂ Về màn hình chính
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </body>
+</html>
